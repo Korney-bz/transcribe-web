@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Транскрибация и скриншоты</title>
+  <style>
+    :root{
+      --bg:#0f1115; --bg2:#171a21; --card:#1c2029; --border:#2a2f3a;
+      --fg:#e7eaf0; --muted:#9aa3b2; --accent:#4f8cff; --accent2:#6aa6ff;
+      --ok-bg:#16301d; --ok-bd:#2e6b3f; --ok-fg:#b6f0c4;
+      --err-bg:#3a1a1a; --err-bd:#7a3030; --err-fg:#ffb4b4;
+      --radius:12px; --shadow:0 6px 24px rgba(0,0,0,.35);
+    }
+    @media (prefers-color-scheme: light){
+      :root{
+        --bg:#f4f6fb; --bg2:#eaeef6; --card:#ffffff; --border:#e1e6ef;
+        --fg:#1b2230; --muted:#5b6573; --accent:#0b72ff; --accent2:#0a63dd;
+        --ok-bg:#f6ffed; --ok-bd:#b7eb8f; --ok-fg:#2c7a2c;
+        --err-bg:#fff2f0; --err-bd:#ffccc7; --err-fg:#cf1322;
+        --shadow:0 6px 24px rgba(20,30,60,.08);
+      }
+    }
+    html[data-theme="dark"]{color-scheme:dark}
+    html[data-theme="light"]{color-scheme:light}
+    *{box-sizing:border-box}
+    body{
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+      background:linear-gradient(180deg,var(--bg),var(--bg2));
+      color:var(--fg); margin:0; min-height:100vh; line-height:1.5;
+    }
+    .wrap{max-width:1080px; margin:0 auto; padding:24px 16px 64px}
+    header{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:20px}
+    h1{font-size:22px; margin:0; display:flex; align-items:center; gap:10px}
+    h1 .logo{width:34px;height:34px;display:grid;place-items:center;background:var(--accent);border-radius:10px;font-size:18px}
+    h2{font-size:16px; margin:0 0 12px}
+    h3{font-size:14px; margin:18px 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em}
+    .card{background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:20px; margin-bottom:18px; box-shadow:var(--shadow)}
+    label{display:block; margin:10px 0 6px; font-size:14px; font-weight:500}
+    input[type=text], input[type=number], textarea, select{
+      width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:10px;
+      background:var(--bg); color:var(--fg); font-size:14px; outline:none; transition:border-color .15s, box-shadow .15s;
+    }
+    input:focus, textarea:focus, select:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(79,140,255,.18)}
+    textarea{resize:vertical; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+    .row{display:flex; gap:16px; flex-wrap:wrap}
+    .row > div{flex:1 1 240px}
+    .check{display:flex; align-items:center; gap:8px; margin:8px 0; font-weight:400; cursor:pointer}
+    .check input{width:auto; margin:0}
+    .hint{color:var(--muted); font-size:12.5px; margin-top:4px}
+    .btn{padding:12px 22px; border:0; background:var(--accent); color:#fff; border-radius:10px; cursor:pointer; font-size:15px; font-weight:600; transition:background .15s, transform .05s}
+    .btn:hover{background:var(--accent2)} .btn:active{transform:translateY(1px)}
+    .btn:disabled{opacity:.55; cursor:not-allowed}
+    .btn-ghost{background:transparent; border:1px solid var(--border); color:var(--fg); padding:8px 14px; font-size:13px; font-weight:500}
+    .btn-ghost:hover{border-color:var(--accent); background:transparent}
+
+    /* Dropzone */
+    .drop{border:2px dashed var(--border); border-radius:var(--radius); padding:26px; text-align:center; cursor:pointer; transition:border-color .15s, background .15s; background:var(--bg)}
+    .drop.drag{border-color:var(--accent); background:rgba(79,140,255,.08)}
+    .drop .big{font-size:32px; opacity:.7}
+    .drop .fname{margin-top:8px; font-weight:600; color:var(--accent2); word-break:break-all}
+    .sep{display:flex; align-items:center; text-align:center; color:var(--muted); font-size:12px; margin:14px 0}
+    .sep::before,.sep::after{content:""; flex:1; border-top:1px solid var(--border)}
+    .sep span{padding:0 12px}
+
+    details{margin-top:10px; border:1px solid var(--border); border-radius:10px; padding:0 14px; background:var(--bg)}
+    details summary{cursor:pointer; padding:12px 0; font-weight:600; user-select:none}
+    details[open]{padding-bottom:14px}
+
+    .msg{padding:11px 14px; border-radius:10px; margin-bottom:10px; font-size:14px}
+    .msg.ok{background:var(--ok-bg); border:1px solid var(--ok-bd); color:var(--ok-fg)}
+    .msg.err{background:var(--err-bg); border:1px solid var(--err-bd); color:var(--err-fg)}
+
+    /* Progress */
+    #progress{display:none}
+    .bar{height:10px; background:var(--bg); border-radius:999px; overflow:hidden; border:1px solid var(--border)}
+    .bar > i{display:block; height:100%; width:0%; background:linear-gradient(90deg,var(--accent),var(--accent2)); transition:width .3s ease}
+    .stage{display:flex; justify-content:space-between; font-size:13px; color:var(--muted); margin:8px 2px}
+
+    .thumbs{display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:12px; margin-top:12px}
+    .thumbs a{display:block; border:1px solid var(--border); border-radius:10px; overflow:hidden; background:var(--bg)}
+    .thumbs img{display:block; width:100%; height:120px; object-fit:cover}
+    .links a{color:var(--accent2); text-decoration:none; font-weight:600}
+    .links a:hover{text-decoration:underline}
+
+    .hist{list-style:none; padding:0; margin:0}
+    .hist li{display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid var(--border)}
+    .hist li:last-child{border-bottom:0}
+    .hist .name{font-weight:500; word-break:break-all}
+    .hist .meta{color:var(--muted); font-size:12px; white-space:nowrap}
+    .spin{display:inline-block; width:16px; height:16px; border:2px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; animation:sp .7s linear infinite; vertical-align:-3px; margin-right:8px}
+    @keyframes sp{to{transform:rotate(360deg)}}
+
+    .md{margin-top:14px; padding:16px 18px; background:var(--bg); border:1px solid var(--border); border-radius:10px; display:none; max-height:560px; overflow:auto}
+    .md h1,.md h2,.md h3{margin:14px 0 6px; line-height:1.25}
+    .md h1{font-size:20px} .md h2{font-size:17px} .md h3{font-size:15px; color:var(--muted)}
+    .md p{margin:8px 0} .md ul,.md ol{margin:8px 0; padding-left:22px} .md li{margin:3px 0}
+    .md code{background:var(--bg2); padding:1px 5px; border-radius:5px; font-size:13px}
+    .md strong{color:var(--fg)}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="logo">🎬</span> Транскрибация и скриншоты</h1>
+    <button class="btn-ghost" id="themeBtn" title="Тема">🌓 Тема</button>
+  </header>
+
+  <div id="messages"></div>
+
+  <details class="card" id="llmCard">
+    <summary><b>🔌 Подключение ИИ-агента (LLM)</b> <span id="llmBadge" class="hint"></span></summary>
+    <div class="hint" style="margin:6px 0 10px">
+      OpenAI-совместимый API. Можно настроить здесь (сохранится локально на сервере) или через переменные окружения.
+      Пока ключ не задан — кнопка структуризации после транскрибации будет неактивна.
+    </div>
+    <div class="row">
+      <div>
+        <label>Базовый URL</label>
+        <input type="text" id="llmBaseUrl" value="{{ llm.base_url }}" placeholder="https://api.openai.com/v1">
+        <div class="hint">Для локального LLM: напр. http://localhost:11434/v1 (Ollama) или http://localhost:1234/v1 (LM Studio).</div>
+      </div>
+      <div>
+        <label>Модель</label>
+        <input type="text" id="llmModel" value="{{ llm.model }}" placeholder="gpt-4o-mini / llama3 / …">
+      </div>
+    </div>
+    <label>API-ключ</label>
+    <input type="password" id="llmKey" placeholder="{{ 'оставьте пустым, чтобы не менять сохранённый' if llm.has_key else 'вставьте ключ (для локального LLM можно любой непустой)' }}">
+    <div class="hint">Ключ хранится локально в app_settings.json (в .gitignore) и не передаётся в браузер обратно.</div>
+    <div style="margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+      <button type="button" class="btn" id="llmSave">Сохранить подключение</button>
+      <button type="button" class="btn-ghost" id="llmClear">Удалить ключ</button>
+      <span class="hint" id="llmSaveMsg"></span>
+    </div>
+  </details>
+
+  <form id="form" class="card">
+    <h2>1) Источник видео или аудио</h2>
+    <div class="drop" id="drop">
+      <input type="file" name="video_file" id="fileInput" accept="video/*,audio/*" hidden>
+      <div class="big">⬆️</div>
+      <div>Перетащите файл сюда или <b>нажмите для выбора</b></div>
+      <div class="hint">Видео или аудио. Лимит загрузки задаётся переменной MAX_UPLOAD_GB.</div>
+      <div class="fname" id="fname"></div>
+    </div>
+
+    <div class="sep"><span>или</span></div>
+
+    <label>Ссылка на видео (URL)</label>
+    <input type="text" name="video_url" id="urlInput" placeholder="https://youtu.be/… или прямая ссылка http(s)://…">
+    <div class="hint">Для YouTube/соцсетей нужен установленный yt-dlp. Поддерживаются только http/https.</div>
+    <label class="check"><input type="checkbox" name="keep_download"> Сохранить скачанный по URL файл в папке результата</label>
+
+    <details>
+      <summary>⚙️ Расширенные настройки транскрибации</summary>
+      <div class="row">
+        <div>
+          <label>Модель</label>
+          <select name="model">
+            <option value="large-v3" selected>large-v3 (точнее)</option>
+            <option value="distil-large-v3">distil-large-v3 (быстрее)</option>
+            <option value="medium">medium</option>
+            <option value="small">small</option>
+            <option value="base">base</option>
+          </select>
+        </div>
+        <div>
+          <label>Язык распознавания</label>
+          <input type="text" name="language" value="ru">
+        </div>
+        <div>
+          <label>Размер бима</label>
+          <input type="number" name="beam" value="5" min="1" max="10">
+        </div>
+        <div>
+          <label>Мин. тишина для VAD (мс)</label>
+          <input type="number" name="min_silence_ms" value="500" min="100" step="50">
+        </div>
+      </div>
+      <label>Начальный промпт (необязательно)</label>
+      <textarea name="prompt" rows="2">1С, УТ 11.4, KPI, КП, ЗК, регистр накопления, платежный календарь, постоплата, согласование, ДС, резерв, себестоимость, склад, Bitrix</textarea>
+      <label class="check"><input type="checkbox" name="use_vad" checked> Использовать VAD-фильтр (рекомендуется)</label>
+      <label class="check"><input type="checkbox" name="prev_ctx"> Переносить контекст между сегментами</label>
+      <label class="check"><input type="checkbox" name="word_ts" checked> Запрашивать тайм-коды слов</label>
+    </details>
+
+    <h2 style="margin-top:18px">2) Что сделать</h2>
+    <label class="check"><input type="checkbox" name="do_transcribe" id="doTr" checked> Транскрибировать (получить .txt и .srt)</label>
+    <label class="check"><input type="checkbox" name="do_shots" id="doShots"> Делать скриншоты</label>
+
+    <div class="card" id="shotsBox" style="background:var(--bg); display:none; margin-top:12px">
+      <h3 style="margin-top:0">Настройки скриншотов</h3>
+      <div class="row">
+        <div>
+          <label>Метки времени</label>
+          <textarea name="times" rows="6" placeholder="00:00:05.000&#10;1m30s&#10;12.5"></textarea>
+          <div class="hint">Одна в строке или через запятую. Форматы: HH:MM:SS.mmm, MM:SS, 1m30s, 12.5.</div>
+        </div>
+        <div>
+          <label>SRT-файл (необязательно)</label>
+          <input type="file" name="srt_file" accept=".srt">
+          <label class="check" style="margin-top:10px"><input type="checkbox" name="use_srt_from_transcribe"> Взять метки из SRT текущей транскрипции</label>
+        </div>
+      </div>
+    </div>
+
+    <h2 style="margin-top:18px">3) Куда сохранить результат</h2>
+    <label>Папка для результатов</label>
+    <input type="text" name="out_dir" id="outDir" value="{{ default_out }}" placeholder="Абсолютный путь к папке">
+    <div class="hint">Папка создаётся автоматически и запоминается. В ней появляется подпапка на каждый запуск (txt, srt, png, _structured.md).</div>
+
+    <div style="margin-top:18px">
+      <button type="submit" class="btn" id="submitBtn">Выполнить</button>
+    </div>
+  </form>
+
+  <div class="card" id="progress">
+    <h2>Выполнение</h2>
+    <div class="bar"><i id="barFill"></i></div>
+    <div class="stage"><span id="stageText">Старт…</span><span id="pctText">0%</span></div>
+  </div>
+
+  <div class="card" id="result" style="display:none">
+    <h2>Результат</h2>
+    <div class="hint" id="resFolder"></div>
+    <p class="links" id="resLinks"></p>
+    <div class="thumbs" id="resThumbs"></div>
+    <p class="links" id="resZip" style="margin-top:14px"></p>
+
+    <div id="aiBox" style="display:none; border-top:1px solid var(--border); margin-top:16px; padding-top:16px">
+      <button class="btn" id="aiBtn" type="button" title="Структурировать расшифровку с помощью ИИ">
+        🤖 Помощь ИИ-агента: структурировать текст
+      </button>
+      <div class="hint" id="aiHint" style="margin-top:8px"></div>
+      <p class="links" id="aiLink" style="margin-top:10px"></p>
+      <div id="aiOut" class="md"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center">
+      <h2 style="margin:0">История результатов</h2>
+      <button class="btn-ghost" id="reloadHist">Обновить</button>
+    </div>
+    <ul class="hist" id="hist"><li class="hint">Загрузка…</li></ul>
+  </div>
+</div>
+
+<script>
+let LLM_CONFIGURED = {{ 'true' if llm_configured else 'false' }};
+const $ = (s) => document.querySelector(s);
+
+// ---- Тема ----
+const themeBtn = $("#themeBtn");
+function applyTheme(t){ if(t){document.documentElement.setAttribute("data-theme",t);} }
+applyTheme(localStorage.getItem("theme"));
+themeBtn.onclick = () => {
+  const cur = document.documentElement.getAttribute("data-theme");
+  const next = cur === "dark" ? "light" : "dark";
+  applyTheme(next); localStorage.setItem("theme", next);
+};
+
+// ---- Подключение LLM ----
+const llmBadge = $("#llmBadge"), llmSaveMsg = $("#llmSaveMsg");
+function updateLlmBadge(){
+  if(LLM_CONFIGURED){ llmBadge.textContent = "— подключено ✓"; llmBadge.style.color = "var(--ok-fg)"; }
+  else { llmBadge.textContent = "— ключ не задан"; llmBadge.style.color = "var(--muted)"; }
+  const aiBtn = $("#aiBtn");
+  if(aiBtn && $("#aiBox").style.display !== "none"){
+    aiBtn.disabled = !LLM_CONFIGURED;
+    $("#aiHint").textContent = LLM_CONFIGURED
+      ? "Превратит расшифровку в структурированный документ без потери содержания."
+      : "ИИ-агент не настроен: укажите подключение выше (раздел «Подключение ИИ-агента»).";
+  }
+}
+updateLlmBadge();
+
+async function saveLlm(clear){
+  llmSaveMsg.textContent = "Сохранение…";
+  const fd = new FormData();
+  fd.append("base_url", $("#llmBaseUrl").value.trim());
+  fd.append("model", $("#llmModel").value.trim());
+  if(clear){ fd.append("clear_key", "1"); }
+  else { fd.append("api_key", $("#llmKey").value); }
+  try{
+    const r = await fetch("/api/llm", { method:"POST", body: fd });
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.error || "Ошибка сохранения");
+    LLM_CONFIGURED = !!j.has_key;
+    $("#llmKey").value = "";
+    $("#llmBaseUrl").value = j.base_url; $("#llmModel").value = j.model;
+    llmSaveMsg.textContent = clear ? "Ключ удалён." : "Сохранено.";
+    llmSaveMsg.style.color = "var(--ok-fg)";
+    updateLlmBadge();
+  }catch(err){ llmSaveMsg.textContent = err.message; llmSaveMsg.style.color = "var(--err-fg)"; }
+}
+$("#llmSave").onclick = () => saveLlm(false);
+$("#llmClear").onclick = () => saveLlm(true);
+
+// ---- Dropzone ----
+const drop = $("#drop"), fileInput = $("#fileInput"), fname = $("#fname");
+drop.onclick = () => fileInput.click();
+fileInput.onchange = () => { fname.textContent = fileInput.files[0] ? fileInput.files[0].name : ""; };
+["dragover","dragenter"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add("drag"); }));
+["dragleave","drop"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove("drag"); }));
+drop.addEventListener("drop", ev => {
+  if(ev.dataTransfer.files.length){ fileInput.files = ev.dataTransfer.files; fname.textContent = fileInput.files[0].name; }
+});
+
+// ---- Показ блока скриншотов ----
+const doShots = $("#doShots"), shotsBox = $("#shotsBox");
+doShots.onchange = () => { shotsBox.style.display = doShots.checked ? "block" : "none"; };
+
+// ---- Сообщения ----
+function showMessages(list){
+  const box = $("#messages"); box.innerHTML = "";
+  (list||[]).forEach(m => {
+    const d = document.createElement("div");
+    d.className = "msg " + (m.cat === "err" ? "err" : "ok");
+    d.textContent = m.text; box.appendChild(d);
+  });
+}
+function showError(text){ showMessages([{cat:"err", text}]); }
+
+// ---- Отправка формы ----
+const form = $("#form"), submitBtn = $("#submitBtn");
+const progress = $("#progress"), barFill = $("#barFill"), stageText = $("#stageText"), pctText = $("#pctText");
+const result = $("#result");
+let pollTimer = null;
+let lastTxtWeb = null; // путь к .txt текущего результата (для ИИ-структуризации)
+
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  showMessages([]); result.style.display = "none";
+  submitBtn.disabled = true; submitBtn.innerHTML = '<span class="spin"></span>Запуск…';
+  try{
+    const resp = await fetch("/run", { method:"POST", body: new FormData(form) });
+    const data = await resp.json();
+    if(!resp.ok){ throw new Error(data.error || "Ошибка запуска"); }
+    progress.style.display = "block";
+    setProgress(0, "Запущено…");
+    poll(data.job_id, finishRun, failRun);
+  }catch(err){ failRun(err.message); }
+};
+
+function setProgress(pct, stage){
+  barFill.style.width = (pct||0) + "%";
+  pctText.textContent = Math.round(pct||0) + "%";
+  if(stage) stageText.textContent = stage;
+}
+
+// Универсальный опрос статуса фоновой задачи.
+function poll(jobId, onDone, onFail){
+  clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try{
+      const r = await fetch("/status/" + jobId);
+      const j = await r.json();
+      if(!r.ok){ throw new Error(j.error || "Ошибка статуса"); }
+      setProgress(j.progress, j.stage);
+      if(j.status === "done"){ clearInterval(pollTimer); onDone(j); }
+      else if(j.status === "error"){ clearInterval(pollTimer); onFail(j.error || "Задача завершилась с ошибкой"); }
+    }catch(err){ clearInterval(pollTimer); onFail(err.message); }
+  }, 1000);
+}
+
+function failRun(msg){
+  showError(msg);
+  progress.style.display = "none";
+  submitBtn.disabled = false; submitBtn.textContent = "Выполнить";
+}
+
+function finishRun(j){
+  submitBtn.disabled = false; submitBtn.textContent = "Выполнить";
+  showMessages(j.messages);
+  const res = j.result || {};
+  lastTxtWeb = res.txt_web || null;
+  $("#resFolder").textContent = "Папка: " + (res.folder || "");
+  const links = $("#resLinks"); links.innerHTML = "";
+  if(res.txt_web) links.innerHTML += `<a href="/results/${res.txt_web}" target="_blank">📄 Скачать TXT</a> &nbsp; `;
+  if(res.srt_web) links.innerHTML += `<a href="/results/${res.srt_web}" target="_blank">📝 Скачать SRT</a>`;
+  const thumbs = $("#resThumbs"); thumbs.innerHTML = "";
+  (res.files||[]).forEach(p => {
+    thumbs.innerHTML += `<a href="/results/${p.web}" target="_blank" title="${p.name}"><img src="/results/${p.web}" alt="${p.name}" loading="lazy"></a>`;
+  });
+  $("#resZip").innerHTML = res.job ? `<a href="/download/${res.job}">📦 Скачать ZIP со всеми результатами</a>` : "";
+
+  // Блок ИИ-структуризации — показываем, если есть .txt
+  const aiBox = $("#aiBox"), aiHint = $("#aiHint"), aiBtn = $("#aiBtn");
+  $("#aiLink").innerHTML = ""; $("#aiOut").style.display = "none"; $("#aiOut").innerHTML = "";
+  if(lastTxtWeb){
+    aiBox.style.display = "block";
+    aiBtn.disabled = !LLM_CONFIGURED;
+    aiHint.textContent = LLM_CONFIGURED
+      ? "Превратит расшифровку в структурированный документ без потери содержания."
+      : "ИИ-агент не настроен: укажите подключение в разделе «🔌 Подключение ИИ-агента» вверху страницы.";
+  }else{
+    aiBox.style.display = "none";
+  }
+
+  result.style.display = "block";
+  setTimeout(() => progress.style.display = "none", 600);
+  loadHistory();
+}
+
+// ---- ИИ-структуризация ----
+$("#aiBtn").onclick = async () => {
+  if(!lastTxtWeb) return;
+  const aiBtn = $("#aiBtn");
+  aiBtn.disabled = true; aiBtn.innerHTML = '<span class="spin"></span>Обработка…';
+  $("#aiOut").style.display = "none"; $("#aiLink").innerHTML = "";
+  progress.style.display = "block"; setProgress(0, "Запуск ИИ…");
+  try{
+    const fd = new FormData(); fd.append("txt", lastTxtWeb);
+    const resp = await fetch("/structure", { method:"POST", body: fd });
+    const data = await resp.json();
+    if(!resp.ok){ throw new Error(data.error || "Ошибка запуска ИИ"); }
+    poll(data.job_id, finishAI, failAI);
+  }catch(err){ failAI(err.message); }
+};
+
+function failAI(msg){
+  showError(msg);
+  progress.style.display = "none";
+  const aiBtn = $("#aiBtn");
+  aiBtn.disabled = !LLM_CONFIGURED; aiBtn.textContent = "🤖 Помощь ИИ-агента: структурировать текст";
+}
+
+function finishAI(j){
+  const aiBtn = $("#aiBtn");
+  aiBtn.disabled = false; aiBtn.textContent = "🤖 Структурировать заново";
+  showMessages(j.messages);
+  const res = j.result || {};
+  if(res.md_web){
+    $("#aiLink").innerHTML = `<a href="/results/${res.md_web}" target="_blank">📑 Скачать структурированный .md</a>`;
+  }
+  const out = $("#aiOut");
+  out.innerHTML = renderMarkdown(res.md_text || "");
+  out.style.display = "block";
+  setTimeout(() => progress.style.display = "none", 600);
+  loadHistory();
+}
+
+// Минимальный рендер Markdown (заголовки, списки, **жирный**, `код`, абзацы).
+function renderMarkdown(md){
+  const esc = (s) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const inline = (s) => esc(s)
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
+  const lines = (md||"").split(/\r?\n/);
+  let html = "", listType = null;
+  const closeList = () => { if(listType){ html += `</${listType}>`; listType = null; } };
+  for(let raw of lines){
+    const line = raw.trimEnd();
+    let m;
+    if((m = line.match(/^(#{1,6})\s+(.*)$/))){
+      closeList(); const lvl = Math.min(m[1].length, 3);
+      html += `<h${lvl}>${inline(m[2])}</h${lvl}>`;
+    }else if((m = line.match(/^\s*[-*]\s+(.*)$/))){
+      if(listType !== "ul"){ closeList(); listType = "ul"; html += "<ul>"; }
+      html += `<li>${inline(m[1])}</li>`;
+    }else if((m = line.match(/^\s*\d+[.)]\s+(.*)$/))){
+      if(listType !== "ol"){ closeList(); listType = "ol"; html += "<ol>"; }
+      html += `<li>${inline(m[1])}</li>`;
+    }else if(line.trim() === ""){
+      closeList();
+    }else{
+      closeList(); html += `<p>${inline(line)}</p>`;
+    }
+  }
+  closeList();
+  return html;
+}
+
+// ---- История ----
+async function loadHistory(){
+  const ul = $("#hist");
+  try{
+    const r = await fetch("/history"); const j = await r.json();
+    const items = j.items || [];
+    if(!items.length){ ul.innerHTML = '<li class="hint">Пока нет результатов.</li>'; return; }
+    ul.innerHTML = "";
+    items.forEach(it => {
+      const date = new Date(it.mtime * 1000).toLocaleString("ru-RU");
+      const li = document.createElement("li");
+      li.innerHTML = `<span class="name">${it.job} <span class="meta">(${it.count} файл.)</span></span>
+        <span class="links"><span class="meta">${date}</span> &nbsp; <a href="/download/${encodeURIComponent(it.job)}">ZIP</a></span>`;
+      ul.appendChild(li);
+    });
+  }catch(err){ ul.innerHTML = '<li class="err msg">Не удалось загрузить историю.</li>'; }
+}
+$("#reloadHist").onclick = loadHistory;
+loadHistory();
+</script>
+</body>
+</html>

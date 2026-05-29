@@ -1,0 +1,25 @@
+# Виртуальные окружения
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Локальные настройки с секретами (api_key и т.п.)
+app_settings.json
+
+# Данные пользователя — не выкладываем
+uploads/
+results/
+
+# Кеш моделей (если кладётся в проект)
+models/
+
+# IDE / ОС
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
