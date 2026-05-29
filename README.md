@@ -29,6 +29,10 @@ python run.py
 
 Откройте `http://127.0.0.1:5055/`.
 
+- По умолчанию (`FLASK_DEBUG=0`) сервер поднимается через **waitress** (production WSGI-сервер).
+- `FLASK_DEBUG=1` — встроенный сервер Flask с отладчиком, **только для локальной разработки**.
+- Для публичного доступа задайте `APP_AUTH_USER`/`APP_AUTH_PASSWORD` (Basic Auth) и поставьте за HTTPS reverse-proxy (nginx).
+
 Для совместимости старый запуск тоже работает:
 
 ```bash
@@ -53,6 +57,12 @@ python web_transcribe_and_shots.py
 | `LLM_TEMPERATURE` | Температура генерации. | `0.2` |
 | `LLM_CHUNK_CHARS` | Размер части исходного текста (символов) при разбиении длинных расшифровок. | `12000` |
 | `LLM_TIMEOUT` | Таймаут запроса к LLM (сек). | `180` |
+| `LLM_TOKEN_PARAM` | Имя параметра лимита токенов (`max_tokens` или `max_completion_tokens` для o-серии). | `max_tokens` |
+| `LLM_TEMPERATURE` | Температура. Пустая строка `""` → не отправлять (для моделей, не принимающих temperature). | `0.2` |
+| `OUTPUT_DIR` | Базовый корень для результатов (через UI можно выбрать только подпапку внутри него). | `results/` |
+| `APP_AUTH_USER` / `APP_AUTH_PASSWORD` | Если заданы оба — включается HTTP Basic Auth на все маршруты. | — |
+| `JOB_CONCURRENCY` | Максимум одновременно выполняемых фоновых задач. | `2` |
+| `WAITRESS_THREADS` | Число потоков waitress в проде. | `8` |
 
 ## Архитектура
 

@@ -30,6 +30,10 @@ class LLMConfig:
     temperature: float
     chunk_chars: int
     timeout: int
+    # Имя параметра лимита токенов (max_tokens / max_completion_tokens для o-серии).
+    token_param: str = "max_tokens"
+    # Отправлять ли temperature (некоторые модели её не принимают).
+    send_temperature: bool = True
 
     @property
     def configured(self) -> bool:
@@ -40,18 +44,25 @@ class LLMConfig:
 class AppConfig:
     app_root: Path
     upload_dir: Path
-    output_root: Path
+    output_root: Path  # базовый корень для результатов (фиксирован, не меняется из UI)
     secret_key: str
     max_content_length: int
     # Параметры модели транскрибации (можно переопределить через окружение).
     device: str | None
     compute_type: str | None
     llm: LLMConfig
+    # Опциональная HTTP Basic Auth (включается, если заданы оба значения).
+    auth_user: str | None
+    auth_password: str | None
+    # Максимум одновременно выполняемых фоновых задач.
+    job_concurrency: int
 
     @staticmethod
     def from_env(app_root: Path) -> "AppConfig":
         upload_dir = app_root / "uploads"
-        output_root = app_root / "results"
+        # Базовый корень результатов: по умолчанию results/ в проекте, можно сменить через OUTPUT_DIR.
+        out_env = os.environ.get("OUTPUT_DIR")
+        output_root = Path(out_env).expanduser().resolve() if out_env else (app_root / "results")
         upload_dir.mkdir(parents=True, exist_ok=True)
         output_root.mkdir(parents=True, exist_ok=True)
 
@@ -70,16 +81,23 @@ class AppConfig:
         device = os.environ.get("ASR_DEVICE") or None
         compute_type = os.environ.get("ASR_COMPUTE_TYPE") or None
 
+        temp_raw = os.environ.get("LLM_TEMPERATURE")
         llm = LLMConfig(
             base_url=(os.environ.get("LLM_BASE_URL") or "https://api.openai.com/v1").rstrip("/"),
             api_key=os.environ.get("LLM_API_KEY", ""),
             model=os.environ.get("LLM_MODEL") or "gpt-4o-mini",
             max_tokens=_env_int("LLM_MAX_TOKENS", 8000),
-            temperature=float(os.environ.get("LLM_TEMPERATURE") or 0.2),
+            temperature=float(temp_raw) if temp_raw else 0.2,
             # ~символов исходного текста на один запрос (консервативно для разных моделей).
             chunk_chars=_env_int("LLM_CHUNK_CHARS", 12000),
             timeout=_env_int("LLM_TIMEOUT", 180),
+            token_param=os.environ.get("LLM_TOKEN_PARAM") or "max_tokens",
+            # LLM_TEMPERATURE="" (пустая строка) → не отправлять temperature.
+            send_temperature=temp_raw != "",
         )
+
+        auth_user = os.environ.get("APP_AUTH_USER") or None
+        auth_password = os.environ.get("APP_AUTH_PASSWORD") or None
 
         return AppConfig(
             app_root=app_root,
@@ -90,4 +108,7 @@ class AppConfig:
             device=device,
             compute_type=compute_type,
             llm=llm,
+            auth_user=auth_user,
+            auth_password=auth_password,
+            job_concurrency=max(1, _env_int("JOB_CONCURRENCY", 2)),
         )

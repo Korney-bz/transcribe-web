@@ -21,9 +21,14 @@ class Settings:
         self._file = config.app_root / SETTINGS_FILENAME
         self._data = self._load()
 
+    @property
+    def base_root(self) -> Path:
+        return self._config.output_root
+
     def _defaults(self) -> dict:
         return {
-            "output_dir": str(self._config.output_root),
+            # Подпапка ОТНОСИТЕЛЬНО базового корня (output_root). "" = сам корень.
+            "output_subdir": "",
             "llm": {
                 "base_url": self._config.llm.base_url,
                 "model": self._config.llm.model,
@@ -36,8 +41,8 @@ class Settings:
         if self._file.exists():
             try:
                 disk = json.loads(self._file.read_text(encoding="utf-8"))
-                if disk.get("output_dir"):
-                    data["output_dir"] = disk["output_dir"]
+                if disk.get("output_subdir") is not None:
+                    data["output_subdir"] = str(disk["output_subdir"])
                 llm = disk.get("llm") or {}
                 for k in ("base_url", "model", "api_key"):
                     if llm.get(k):
@@ -54,25 +59,48 @@ class Settings:
         except Exception:  # noqa: BLE001
             logging.exception("Не удалось сохранить настройки в %s", self._file)
 
-    # ---- Папка результатов ----
+    # ---- Папка результатов (всегда внутри базового корня) ----
+    def _resolve_subdir(self, subdir: str) -> Path:
+        """Возвращает путь base/subdir, гарантированно внутри base (иначе ValueError)."""
+        base = self.base_root.resolve()
+        sub = (subdir or "").strip().strip("/\\")
+        if not sub:
+            return base
+        p = (base / sub).resolve()
+        if p != base and base not in p.parents:
+            raise ValueError("Папка результатов должна быть внутри базового корня.")
+        return p
+
     def output_root(self) -> Path:
         with self._lock:
-            raw = self._data["output_dir"]
-        p = Path(raw).expanduser()
-        if not p.is_absolute():
-            p = self._config.app_root / p
-        p = p.resolve()
+            sub = self._data["output_subdir"]
+        try:
+            p = self._resolve_subdir(sub)
+        except ValueError:
+            p = self.base_root.resolve()
         p.mkdir(parents=True, exist_ok=True)
         return p
 
     def set_output_dir(self, path: str) -> Path:
-        p = Path(path).expanduser()
-        if not p.is_absolute():
-            p = self._config.app_root / p
-        p = p.resolve()
+        """Принимает подпапку (относительную) или абсолютный путь ВНУТРИ базового корня."""
+        raw = (path or "").strip()
+        base = self.base_root.resolve()
+        candidate = Path(raw).expanduser()
+        # Абсолютный путь приводим к относительному относительно базы.
+        if candidate.is_absolute():
+            cand_res = candidate.resolve()
+            if cand_res != base and base not in cand_res.parents:
+                raise ValueError(
+                    f"Папка должна быть внутри {base}. Укажите имя подпапки, например «встречи/2026»."
+                )
+            sub = "" if cand_res == base else cand_res.relative_to(base).as_posix()
+        else:
+            sub = raw.strip("/\\")
+
+        p = self._resolve_subdir(sub)  # повторная валидация
         p.mkdir(parents=True, exist_ok=True)
         with self._lock:
-            self._data["output_dir"] = str(p)
+            self._data["output_subdir"] = sub
             self._save()
         return p
 

@@ -54,8 +54,28 @@ def create_app(config: AppConfig) -> Flask:
     app.secret_key = config.secret_key
     app.config["MAX_CONTENT_LENGTH"] = config.max_content_length
 
-    jobs = JobManager()
+    jobs = JobManager(max_concurrency=config.job_concurrency)
     settings = Settings(config)
+
+    # Опциональная HTTP Basic Auth (включается, если заданы APP_AUTH_USER и APP_AUTH_PASSWORD).
+    if config.auth_user and config.auth_password:
+        import hmac
+
+        @app.before_request
+        def _require_auth():
+            auth = request.authorization
+            ok = (
+                auth is not None
+                and hmac.compare_digest(auth.username or "", config.auth_user)
+                and hmac.compare_digest(auth.password or "", config.auth_password)
+            )
+            if not ok:
+                from flask import Response
+
+                return Response(
+                    "Требуется авторизация", 401,
+                    {"WWW-Authenticate": 'Basic realm="transcribe-web"'},
+                )
 
     @app.errorhandler(413)
     def too_large(_e):
@@ -181,7 +201,9 @@ def create_app(config: AppConfig) -> Flask:
                     else:
                         tmp_ctx = tempfile.TemporaryDirectory()
                         dl_dir = Path(tmp_ctx.name)
-                    local_video_path = download_url(download_from, dl_dir)
+                    local_video_path = download_url(
+                        download_from, dl_dir, max_bytes=config.max_content_length
+                    )
                     base_name = local_video_path.stem
 
                 assert local_video_path is not None and base_name is not None
@@ -327,7 +349,7 @@ def create_app(config: AppConfig) -> Flask:
                         "count": sum(1 for _ in p.iterdir()),
                     }
                 )
-        return jsonify(items=items[:50])
+        return jsonify(items=items[:50], root=str(root))
 
     @app.route("/results/<path:subpath>")
     def serve_result(subpath: str):

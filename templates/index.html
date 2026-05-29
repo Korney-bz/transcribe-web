@@ -206,9 +206,9 @@
     </div>
 
     <h2 style="margin-top:18px">3) Куда сохранить результат</h2>
-    <label>Папка для результатов</label>
-    <input type="text" name="out_dir" id="outDir" value="{{ default_out }}" placeholder="Абсолютный путь к папке">
-    <div class="hint">Папка создаётся автоматически и запоминается. В ней появляется подпапка на каждый запуск (txt, srt, png, _structured.md).</div>
+    <label>Подпапка для результатов (необязательно)</label>
+    <input type="text" name="out_dir" id="outDir" placeholder="например: встречи/2026 — пусто = корень">
+    <div class="hint">Создаётся внутри базовой папки результатов и запоминается. Текущая базовая папка: <code>{{ default_out }}</code>. Для каждого запуска внутри создаётся отдельная подпапка (txt, srt, png, _structured.md).</div>
 
     <div style="margin-top:18px">
       <button type="submit" class="btn" id="submitBtn">Выполнить</button>
@@ -243,6 +243,7 @@
       <h2 style="margin:0">История результатов</h2>
       <button class="btn-ghost" id="reloadHist">Обновить</button>
     </div>
+    <div class="hint" id="histRoot" style="margin:4px 0 8px"></div>
     <ul class="hist" id="hist"><li class="hint">Загрузка…</li></ul>
   </div>
 </div>
@@ -479,7 +480,8 @@ async function loadHistory(){
   try{
     const r = await fetch("/history"); const j = await r.json();
     const items = j.items || [];
-    if(!items.length){ ul.innerHTML = '<li class="hint">Пока нет результатов.</li>'; return; }
+    if(j.root){ $("#histRoot").innerHTML = "Текущая папка: <code>" + j.root + "</code>"; }
+    if(!items.length){ ul.innerHTML = '<li class="hint">Пока нет результатов в этой папке.</li>'; return; }
     ul.innerHTML = "";
     items.forEach(it => {
       const date = new Date(it.mtime * 1000).toLocaleString("ru-RU");

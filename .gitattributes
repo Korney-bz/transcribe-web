@@ -1,0 +1,9 @@
+# Нормализация окончаний строк: в репозитории LF, в рабочей копии — нативные.
+* text=auto eol=lf
+
+# Бинарные файлы — не трогать.
+*.png binary
+*.mp4 binary
+*.webm binary
+*.ogg binary
+*.zip binary

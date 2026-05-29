@@ -53,10 +53,12 @@ class JobProgress:
 class JobManager:
     """Простой in-memory менеджер фоновых задач (для локального инструмента)."""
 
-    def __init__(self, max_jobs: int = 200) -> None:
+    def __init__(self, max_jobs: int = 200, max_concurrency: int = 2) -> None:
         self._jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
         self._max_jobs = max_jobs
+        # Ограничиваем число одновременно выполняемых задач (модель/ffmpeg ресурсоёмки).
+        self._slots = threading.Semaphore(max(1, max_concurrency))
 
     def submit(self, target: Callable[[JobProgress], dict], *, now: float | None = None) -> str:
         job_id = uuid.uuid4().hex
@@ -67,10 +69,12 @@ class JobManager:
         progress = JobProgress(job, self._lock)
 
         def runner() -> None:
-            with self._lock:
-                job.status = "running"
-                job.stage = "Старт"
+            # Ждём свободный слот (остальные задачи остаются в статусе queued).
+            self._slots.acquire()
             try:
+                with self._lock:
+                    job.status = "running"
+                    job.stage = "Старт"
                 result = target(progress)
                 with self._lock:
                     job.result = result
@@ -83,6 +87,8 @@ class JobManager:
                     job.error = str(exc)
                     job.status = "error"
                     job.stage = "Ошибка"
+            finally:
+                self._slots.release()
 
         threading.Thread(target=runner, name=f"job-{job_id[:8]}", daemon=True).start()
         return job_id

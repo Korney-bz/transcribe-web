@@ -41,9 +41,10 @@ def _chat(config: LLMConfig, messages: list[dict]) -> str:
     payload = {
         "model": config.model,
         "messages": messages,
-        "max_tokens": config.max_tokens,
-        "temperature": config.temperature,
+        config.token_param: config.max_tokens,
     }
+    if config.send_temperature:
+        payload["temperature"] = config.temperature
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
         url,

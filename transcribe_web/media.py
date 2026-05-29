@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 import shlex
 import shutil
+import socket
 import subprocess
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from shutil import which
@@ -62,6 +65,43 @@ def ensure_ffmpeg() -> None:
     ffmpeg_binary()
 
 
+def _host_is_public(host: str) -> bool:
+    """True, если ВСЕ резолвящиеся адреса хоста публичные (защита от SSRF)."""
+    if not host:
+        return False
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    for info in infos:
+        ip = info[4][0]
+        try:
+            addr = ipaddress.ip_address(ip)
+        except ValueError:
+            return False
+        if (addr.is_private or addr.is_loopback or addr.is_link_local
+                or addr.is_reserved or addr.is_multicast or addr.is_unspecified):
+            return False
+    return True
+
+
+def ensure_public_url(url: str) -> None:
+    """Проверяет, что URL http/https и ведёт на публичный адрес (не localhost/внутренняя сеть)."""
+    if not is_url(url):
+        raise ValueError("Поддерживаются только ссылки http/https.")
+    host = urlparse(url).hostname or ""
+    if not _host_is_public(host):
+        raise ValueError(f"Запрещён доступ к непубличному адресу: {host or url}")
+
+
+class _PublicOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Проверяет, что цель редиректа тоже ведёт на публичный адрес."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        ensure_public_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def is_url(s: str) -> bool:
     try:
         u = urlparse(s)
@@ -70,7 +110,9 @@ def is_url(s: str) -> bool:
         return False
 
 
-def download_url(url: str, out_dir: Path) -> Path:
+def download_url(url: str, out_dir: Path, *, max_bytes: int | None = None) -> Path:
+    # SSRF-защита: запрещаем непубличные адреса (localhost, внутренняя сеть, метаданные облака).
+    ensure_public_url(url)
     host = urlparse(url).netloc.lower()
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -103,18 +145,24 @@ def download_url(url: str, out_dir: Path) -> Path:
                 raise FileNotFoundError("Не удалось определить путь скачанного файла через yt-dlp.")
             return path
 
-    # Прямая ссылка: разрешаем только http/https, чтобы исключить file://, ftp://
-    # и прочие схемы (защита от чтения локальных файлов / SSRF на сомнительные схемы).
-    if not is_url(url):
-        raise ValueError("Поддерживаются только ссылки http/https.")
-
-    import urllib.request
-
+    # Прямая ссылка. Схема и публичность хоста уже проверены ensure_public_url выше;
+    # дополнительно валидируем каждый редирект (_PublicOnlyRedirectHandler) и ограничиваем размер.
     name = secure_filename(os.path.basename(urlparse(url).path)) or "downloaded_media"
     dest = out_dir / name
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=60) as resp, open(dest, "wb") as fh:  # noqa: S310
-        shutil.copyfileobj(resp, fh)
+    opener = urllib.request.build_opener(_PublicOnlyRedirectHandler())
+    written = 0
+    with opener.open(req, timeout=60) as resp, open(dest, "wb") as fh:  # noqa: S310
+        while True:
+            chunk = resp.read(1024 * 256)
+            if not chunk:
+                break
+            written += len(chunk)
+            if max_bytes is not None and written > max_bytes:
+                fh.close()
+                dest.unlink(missing_ok=True)
+                raise ValueError("Файл по ссылке превышает допустимый размер.")
+            fh.write(chunk)
     if not dest.exists():
         raise FileNotFoundError("Не удалось скачать файл по прямой ссылке.")
     return dest
@@ -125,15 +173,17 @@ def make_snapshot_ffmpeg(input_path: Path, t: float, out_dir: Path, idx: int) ->
     base = input_path.stem
     ts_part = ts_for_filename(t)
     out_path = out_dir / f"{base}_{idx:03}_{ts_part}.png"
+    # -ss ПЕРЕД -i — быстрый seek по ключевым кадрам (без декодирования с начала файла).
+    # Критично для длинных видео и множества меток времени.
     cmd = [
         ffmpeg_binary(),
         "-hide_banner",
         "-loglevel",
         "error",
-        "-i",
-        str(input_path),
         "-ss",
         ffmpeg_time_str(t),
+        "-i",
+        str(input_path),
         "-frames:v",
         "1",
         "-vf",
